@@ -578,9 +578,10 @@ done
 # OdooLS config - only for Odoo 18+
 if [ "$ODOO_V" -ge 18 ] 2>/dev/null; then
     echo "Configuring OdooLS for Odoo $ODOO_V"
-    # Odoo 19+ uses namespace packages (init.py). OLS needs __init__.py
-    [ -f /home/odoo/src/odoo/odoo/init.py ] && [ ! -f /home/odoo/src/odoo/odoo/__init__.py ] && \
-        cp /home/odoo/src/odoo/odoo/init.py /home/odoo/src/odoo/odoo/__init__.py
+    # Odoo 19+ ships init.py, OLS needs __init__.py; extend_path (as in 18) keeps the pip upgrade-util visible
+    [ -f /home/odoo/src/odoo/odoo/init.py ] && \
+        sed "1i __path__ = __import__('pkgutil').extend_path(__path__, __name__)" \
+            /home/odoo/src/odoo/odoo/init.py > /home/odoo/src/odoo/odoo/__init__.py
 
     ODOOLS="/home/odoo/custom/repositories/odools.toml"
     paths=("/home/odoo/src/odoo/addons" "/home/odoo/src/odoo/odoo/addons" "/home/odoo/src/enterprise")
