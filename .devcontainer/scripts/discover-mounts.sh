@@ -291,13 +291,19 @@ fi
 # hosts.yml) para que el bind mount lo exponga al container.
 if command -v gh &>/dev/null && gh auth status 2>&1 | grep -q "(keyring)"; then
     echo "discover-mounts: gh token en keyring del SO — migrando a archivo..."
-    TOKEN=$(gh auth token 2>/dev/null || true)
-    if [ -n "$TOKEN" ]; then
-        GH_HOST=$(gh auth status 2>&1 | awk '/Logged in to/{print $5; exit}')
-        gh auth logout -h "${GH_HOST:-github.com}" 2>/dev/null || true
-        echo "$TOKEN" | gh auth login -h "${GH_HOST:-github.com}" --with-token --insecure-storage
-        echo "discover-mounts: gh migrado OK (token en ~/.config/gh/hosts.yml)."
+    GH_HOST=$(gh auth status 2>&1 | awk '/Logged in to/{print $5; exit}')
+    GH_HOST=${GH_HOST:-github.com}
+    TOKEN=$(gh auth token -h "$GH_HOST" 2>/dev/null || true)
+    GH_FIX="gh auth login -h $GH_HOST --web --insecure-storage"
+    # Validate before logout: a bad token would leave the host without a gh session
+    if [ -z "$TOKEN" ] || ! GH_TOKEN="$TOKEN" gh api --hostname "$GH_HOST" user --silent 2>/dev/null; then
+        echo "discover-mounts: WARN — no se pudo validar el token de gh del keyring; no lo migro. Corré: $GH_FIX" >&2
     else
-        echo "discover-mounts: WARN — no se pudo leer el token del keyring." >&2
+        gh auth logout -h "$GH_HOST" 2>/dev/null || true
+        if echo "$TOKEN" | gh auth login -h "$GH_HOST" --with-token --insecure-storage; then
+            echo "discover-mounts: gh migrado OK (token en ~/.config/gh/hosts.yml)."
+        else
+            echo "discover-mounts: WARN — falló la migración y gh quedó sin sesión. Corré: $GH_FIX" >&2
+        fi
     fi
 fi
