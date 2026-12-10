@@ -21,11 +21,6 @@ rm -rf "$HOME/workspace"                                                   # vie
 rm -rf "$HOME/custom/.claude" "$HOME/custom/.agents"                      # reset de las skills enlazadas (link_project_skills) y de las instaladas acá por error
 rm -rf "$HOME/custom/.codex" "$HOME/custom/.gemini"
 rm -f  "$HOME/custom/skills-lock.json"
-# gcp-logs quedó superada por la skill de workspace de Tuqui, que usa las tools del
-# connector GCP y no credenciales locales. La copia vieja en disco mintea un token
-# desde el adc.json montado, y ya no la declara ningún skills-lock.json, así que se
-# borra y no se reinstala. No es una poda general: es esta skill, por nombre.
-rm -rf "$HOME/.agents/skills/gcp-logs" "$HOME/.claude/skills/gcp-logs" "$HOME/.codex/skills/gcp-logs"
 rm -f  "$HOME/custom/GEMINI.md"                                            # pointer de gemini-cli (ver build_workspace)
 
 # Overlay src/ dentro de custom/ — symlinks a repos baked de la imagen.
@@ -661,6 +656,8 @@ skills_decl_order() {
 }
 
 declare -A SKILL_SOURCE=() SKILL_ORIGIN=()
+# Every name a mounted lock declares, other Odoo versions included: what the prune keeps.
+declare -A SKILL_DECLARED=()
 SKILL_NAMES=()
 skills_decl_error=0
 declara_version=0
@@ -694,6 +691,7 @@ collect_declared_skills() {
         # una entrada sin fuente pero con `ref` tomaría el ref como fuente.
         while IFS=$'\x1f' read -r skill fuente ref; do
             [[ -n "$skill" ]] || continue
+            SKILL_DECLARED[$skill]=1
             if [[ -z "$fuente" ]]; then
                 echo "FALLO: '$skill' en $lock no tiene fuente (source/sourceUrl) — la salteo." >&2
                 skills_decl_error=1
@@ -755,7 +753,42 @@ validate_ingadhoc_skills() {
 # esenciales; `adhoc-way init` (que corre más abajo en este poststart) las
 # surfacea con su comando de install y el dev las instala si quiere.
 
+# `npx skills add` never uninstalls: a skill renamed, moved or dropped from every
+# lock stays and the agent keeps loading it. ~/.claude and ~/.agents are the host's
+# (bind mounts, shared by every container), so only names this script installed
+# are pruned: the ones in its manifest and the ones from before the manifest.
+SKILLS_MANIFEST="$HOME/.agents/.adhoc-poststart-skills"
+RETIRED_SKILLS=(gcp-logs odoo-translator odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks)
+
+prune_undeclared_skills() {
+    local name dir previous=()
+    [[ -f "$SKILLS_MANIFEST" ]] && mapfile -t previous < "$SKILLS_MANIFEST"
+    if [[ $skills_decl_error -eq 1 ]]; then
+        echo "WARN: no borro skills viejas: alguna declaración no se pudo leer (motivo arriba)."
+        return 0
+    fi
+    # No declarations at all looks like a mount problem: keep the manifest and its skills.
+    if [[ ${#SKILL_DECLARED[@]} -eq 0 ]]; then
+        previous=()
+    fi
+    for name in "${RETIRED_SKILLS[@]}" "${previous[@]}"; do
+        # The name ends up in rm -rf: only plain skill names.
+        [[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || continue
+        [[ -n "${SKILL_DECLARED[$name]:-}" ]] && continue
+        for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+            if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
+                rm -rf "${dir:?}/$name" && echo "Skill que ya no declara ningún proyecto, borrada: $dir/$name"
+            fi
+        done
+    done
+    [[ ${#SKILL_DECLARED[@]} -gt 0 ]] || return 0
+    mkdir -p "$(dirname "$SKILLS_MANIFEST")"
+    printf '%s\n' "${!SKILL_DECLARED[@]}" | sort > "$SKILLS_MANIFEST.tmp" &&
+        mv "$SKILLS_MANIFEST.tmp" "$SKILLS_MANIFEST"
+}
+
 collect_declared_skills
+prune_undeclared_skills
 
 if [ "${#SKILL_NAMES[@]}" -eq 0 ]; then
     if [ "$skills_decl_error" -eq 1 ]; then
