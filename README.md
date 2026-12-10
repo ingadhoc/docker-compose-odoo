@@ -68,7 +68,6 @@ El catálogo es config de **este** devcontainer (qué repos del ecosistema convi
 - `${HOME}/repositorios/adhoc-way/`           → `/home/odoo/custom/adhoc-way`
 - `${HOME}/repositorios/oba/`                 → `/home/odoo/custom/oba`
 - `${HOME}/repositorios/odumbo/`              → `/home/odoo/custom/odumbo`
-- `${HOME}/repositorios/consultoria-tecnica/` → `/home/odoo/custom/consultoria-tecnica`
 
 Si un proyecto del catálogo no está clonado en el host, `discover-mounts.sh` lo clona (la URL viaja en el catálogo); si el clone falla, avisa y sigue sin ese mount.
 
