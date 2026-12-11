@@ -758,33 +758,44 @@ validate_ingadhoc_skills() {
 # (bind mounts, shared by every container), so only names this script installed
 # are pruned: the ones in its manifest and the ones from before the manifest.
 SKILLS_MANIFEST="$HOME/.agents/.adhoc-poststart-skills"
-RETIRED_SKILLS=(gcp-logs odoo-translator odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks)
+RETIRED_SKILLS=(gcp-logs odoo-translator odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19)
+
+remove_undeclared_skill() {
+    local name=$1 dir
+    # The name ends up in rm -rf: only plain skill names.
+    [[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || return 0
+    [[ -n "${SKILL_DECLARED[$name]:-}" ]] && return 0
+    for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+        if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
+            rm -rf "${dir:?}/$name" && echo "Skill que ya no declara ningún proyecto, borrada: $dir/$name"
+        fi
+    done
+}
 
 prune_undeclared_skills() {
-    local name dir previous=()
+    local name tmp previous=()
     [[ -f "$SKILLS_MANIFEST" ]] && mapfile -t previous < "$SKILLS_MANIFEST"
+    # Retired names go even if a lock is unreadable, unless the last good run saw
+    # them declared: the unreadable lock may still declare them.
+    for name in "${RETIRED_SKILLS[@]}"; do
+        if [[ $skills_decl_error -eq 1 ]] && printf '%s\n' "${previous[@]}" | grep -qxF -- "$name"; then
+            continue
+        fi
+        remove_undeclared_skill "$name"
+    done
     if [[ $skills_decl_error -eq 1 ]]; then
-        echo "WARN: no borro skills viejas: alguna declaración no se pudo leer (motivo arriba)."
+        echo "WARN: no borro las skills que dejaron de declararse: alguna declaración no se pudo leer (motivo arriba)."
         return 0
     fi
     # No declarations at all looks like a mount problem: keep the manifest and its skills.
-    if [[ ${#SKILL_DECLARED[@]} -eq 0 ]]; then
-        previous=()
-    fi
-    for name in "${RETIRED_SKILLS[@]}" "${previous[@]}"; do
-        # The name ends up in rm -rf: only plain skill names.
-        [[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || continue
-        [[ -n "${SKILL_DECLARED[$name]:-}" ]] && continue
-        for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills"; do
-            if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
-                rm -rf "${dir:?}/$name" && echo "Skill que ya no declara ningún proyecto, borrada: $dir/$name"
-            fi
-        done
-    done
     [[ ${#SKILL_DECLARED[@]} -gt 0 ]] || return 0
+    for name in "${previous[@]}"; do
+        remove_undeclared_skill "$name"
+    done
     mkdir -p "$(dirname "$SKILLS_MANIFEST")"
-    printf '%s\n' "${!SKILL_DECLARED[@]}" | sort > "$SKILLS_MANIFEST.tmp" &&
-        mv "$SKILLS_MANIFEST.tmp" "$SKILLS_MANIFEST"
+    # Unique temp file: containers of other versions write the same manifest.
+    tmp=$(mktemp "$SKILLS_MANIFEST.XXXXXX") || return 0
+    printf '%s\n' "${!SKILL_DECLARED[@]}" | sort > "$tmp" && mv "$tmp" "$SKILLS_MANIFEST" || rm -f "$tmp"
 }
 
 collect_declared_skills
