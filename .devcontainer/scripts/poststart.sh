@@ -880,7 +880,6 @@ echo "refresh-workspace disponible en $REFRESH_BIN"
 #   ${HOME}/repositorios/adhoc-way/           → /home/odoo/custom/adhoc-way
 #   ${HOME}/repositorios/oba/                 → /home/odoo/custom/oba
 #   ${HOME}/repositorios/odumbo/              → /home/odoo/custom/odumbo
-#   ${HOME}/repositorios/consultoria-tecnica/ → /home/odoo/custom/consultoria-tecnica
 #
 # Para paths no-default o repos fuera del catálogo, el dev declara mounts
 # manuales en `docker-compose.override.yml` (opt-in, gitignored).
