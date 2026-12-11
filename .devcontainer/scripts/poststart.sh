@@ -21,11 +21,6 @@ rm -rf "$HOME/workspace"                                                   # vie
 rm -rf "$HOME/custom/.claude" "$HOME/custom/.agents"                      # reset de las skills enlazadas (link_project_skills) y de las instaladas acá por error
 rm -rf "$HOME/custom/.codex" "$HOME/custom/.gemini"
 rm -f  "$HOME/custom/skills-lock.json"
-# gcp-logs quedó superada por la skill de workspace de Tuqui, que usa las tools del
-# connector GCP y no credenciales locales. La copia vieja en disco mintea un token
-# desde el adc.json montado, y ya no la declara ningún skills-lock.json, así que se
-# borra y no se reinstala. No es una poda general: es esta skill, por nombre.
-rm -rf "$HOME/.agents/skills/gcp-logs" "$HOME/.claude/skills/gcp-logs" "$HOME/.codex/skills/gcp-logs"
 rm -f  "$HOME/custom/GEMINI.md"                                            # pointer de gemini-cli (ver build_workspace)
 
 # Overlay src/ dentro de custom/ — symlinks a repos baked de la imagen.
@@ -661,6 +656,8 @@ skills_decl_order() {
 }
 
 declare -A SKILL_SOURCE=() SKILL_ORIGIN=()
+# Every name a mounted lock declares, other Odoo versions included: what the prune keeps.
+declare -A SKILL_DECLARED=()
 SKILL_NAMES=()
 skills_decl_error=0
 declara_version=0
@@ -694,6 +691,7 @@ collect_declared_skills() {
         # una entrada sin fuente pero con `ref` tomaría el ref como fuente.
         while IFS=$'\x1f' read -r skill fuente ref; do
             [[ -n "$skill" ]] || continue
+            SKILL_DECLARED[$skill]=1
             if [[ -z "$fuente" ]]; then
                 echo "FALLO: '$skill' en $lock no tiene fuente (source/sourceUrl) — la salteo." >&2
                 skills_decl_error=1
@@ -755,7 +753,51 @@ validate_ingadhoc_skills() {
 # esenciales; `adhoc-way init` (que corre más abajo en este poststart) las
 # surfacea con su comando de install y el dev las instala si quiere.
 
+# `npx skills add` never uninstalls: a skill renamed, moved or dropped from every
+# lock stays and the agent keeps loading it. ~/.claude and ~/.agents are the host's
+# (bind mounts, shared by every container), so only names this script installed
+# are pruned: the ones in its manifest and the ones from before the manifest.
+SKILLS_MANIFEST="$HOME/.agents/.adhoc-poststart-skills"
+# What older versions of this script installed. Pruned only while there is no
+# manifest: a later copy with one of these names was put there by someone else.
+RETIRED_SKILLS=(gcp-logs odoo-translator odoo-test-from-commit odoo-test-from-video odoo-upgrade-lines odoo-video-to-docs adhoc-pr-flow odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19)
+
+remove_undeclared_skill() {
+    local name=$1 dir
+    # The name ends up in rm -rf: only plain skill names.
+    [[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || return 0
+    [[ -n "${SKILL_DECLARED[$name]:-}" ]] && return 0
+    for dir in "$HOME/.agents/skills" "$HOME/.claude/skills" "$HOME/.codex/skills"; do
+        if [[ -e "$dir/$name" || -L "$dir/$name" ]]; then
+            rm -rf "${dir:?}/$name" && echo "Skill que ya no declara ningún proyecto, borrada: $dir/$name"
+        fi
+    done
+}
+
+prune_undeclared_skills() {
+    local name tmp previous=()
+    if [[ $skills_decl_error -eq 1 ]]; then
+        echo "WARN: no borro las skills que dejaron de declararse: alguna declaración no se pudo leer (motivo arriba)."
+        return 0
+    fi
+    # No declarations at all looks like a mount problem: keep everything.
+    [[ ${#SKILL_DECLARED[@]} -gt 0 ]] || return 0
+    if [[ -f "$SKILLS_MANIFEST" ]]; then
+        mapfile -t previous < "$SKILLS_MANIFEST"
+    else
+        previous=("${RETIRED_SKILLS[@]}")
+    fi
+    for name in "${previous[@]}"; do
+        remove_undeclared_skill "$name"
+    done
+    mkdir -p "$(dirname "$SKILLS_MANIFEST")"
+    # Unique temp file: containers of other versions write the same manifest.
+    tmp=$(mktemp "$SKILLS_MANIFEST.XXXXXX") || return 0
+    printf '%s\n' "${!SKILL_DECLARED[@]}" | sort > "$tmp" && mv "$tmp" "$SKILLS_MANIFEST" || rm -f "$tmp"
+}
+
 collect_declared_skills
+prune_undeclared_skills
 
 if [ "${#SKILL_NAMES[@]}" -eq 0 ]; then
     if [ "$skills_decl_error" -eq 1 ]; then
