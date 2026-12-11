@@ -758,7 +758,9 @@ validate_ingadhoc_skills() {
 # (bind mounts, shared by every container), so only names this script installed
 # are pruned: the ones in its manifest and the ones from before the manifest.
 SKILLS_MANIFEST="$HOME/.agents/.adhoc-poststart-skills"
-RETIRED_SKILLS=(gcp-logs odoo-translator odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19)
+# What older versions of this script installed. Pruned only while there is no
+# manifest: a later copy with one of these names was put there by someone else.
+RETIRED_SKILLS=(gcp-logs odoo-translator odoo-test-from-commit odoo-test-from-video odoo-upgrade-lines odoo-video-to-docs adhoc-pr-flow odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19)
 
 remove_undeclared_skill() {
     local name=$1 dir
@@ -774,21 +776,17 @@ remove_undeclared_skill() {
 
 prune_undeclared_skills() {
     local name tmp previous=()
-    [[ -f "$SKILLS_MANIFEST" ]] && mapfile -t previous < "$SKILLS_MANIFEST"
-    # Retired names go even if a lock is unreadable, unless the last good run saw
-    # them declared: the unreadable lock may still declare them.
-    for name in "${RETIRED_SKILLS[@]}"; do
-        if [[ $skills_decl_error -eq 1 ]] && printf '%s\n' "${previous[@]}" | grep -qxF -- "$name"; then
-            continue
-        fi
-        remove_undeclared_skill "$name"
-    done
     if [[ $skills_decl_error -eq 1 ]]; then
         echo "WARN: no borro las skills que dejaron de declararse: alguna declaración no se pudo leer (motivo arriba)."
         return 0
     fi
-    # No declarations at all looks like a mount problem: keep the manifest and its skills.
+    # No declarations at all looks like a mount problem: keep everything.
     [[ ${#SKILL_DECLARED[@]} -gt 0 ]] || return 0
+    if [[ -f "$SKILLS_MANIFEST" ]]; then
+        mapfile -t previous < "$SKILLS_MANIFEST"
+    else
+        previous=("${RETIRED_SKILLS[@]}")
+    fi
     for name in "${previous[@]}"; do
         remove_undeclared_skill "$name"
     done
