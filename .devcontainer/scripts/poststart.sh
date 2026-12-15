@@ -199,15 +199,6 @@ en \`custom/\`, repos del dev) están en [\`workspace-map.md\`](./workspace-map.
 STUB
     fi
 
-    # El digest de oba es un componente clonado adentro (oba/digest/). Sin él,
-    # la wiki de módulos desaparece en silencio — avisar loud. Va afuera del if
-    # de arriba: es ortogonal al AGENTS.md, y un clone viejo sin digest también
-    # tiene que verlo.
-    if [[ -n "${projects[oba]:-}" ]] && [[ ! -f "$CUSTOM/oba/digest/README.md" ]]; then
-        echo "AVISO: oba montado SIN digest/ (la wiki de módulos). Es un componente:"
-        echo "       en el host, cloná ingadhoc/oba-project-memory en ~/repositorios/oba/digest"
-    fi
-
     # Imperativo, no un puntero pasivo: es el único archivo del workspace que
     # el agente carga solo (los AGENTS.md de los proyectos montados son
     # carpetas hermanas y no se inyectan), así que si acá solo dice "ver
