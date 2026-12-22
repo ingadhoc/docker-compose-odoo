@@ -55,6 +55,9 @@ services:
       # - traefik.http.routers.long-${ODOO_VERSION}.service=long-${ODOO_VERSION}
     environment:
       CUSTOM_CONFIG: |-
+        [adhoc]
+        # kwkhtmltopdf runs in another container, where localhost is not Odoo
+        report.url = http://odoo-${ODOO_VERSION}:8069
         [options]
       CUSTOM_REQUIREMTNS: |-
         # custom pip librearies
