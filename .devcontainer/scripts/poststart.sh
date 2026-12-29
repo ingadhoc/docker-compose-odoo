@@ -751,7 +751,7 @@ validate_ingadhoc_skills() {
 SKILLS_MANIFEST="$HOME/.agents/.adhoc-poststart-skills"
 # What older versions of this script installed. Pruned only while there is no
 # manifest: a later copy with one of these names was put there by someone else.
-RETIRED_SKILLS=(gcp-logs odoo-translator odoo-test-from-commit odoo-test-from-video odoo-upgrade-lines odoo-video-to-docs adhoc-pr-flow odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19)
+RETIRED_SKILLS=(gcp-logs odoo-translator odoo-test-from-commit odoo-test-from-video odoo-upgrade-lines odoo-video-to-docs adhoc-pr-flow odoo-module-code-migration odoo-code-migration-batch odoo-upgrade-declarative-checks odoo-18 odoo-19 odoo-general product-sdd)
 
 remove_undeclared_skill() {
     local name=$1 dir
@@ -829,7 +829,6 @@ else
             if ! CI=true npx --yes skills add "$fuente" \
                 "${SKILL_ARGS[@]}" \
                 --agent "$agent" \
-                --no-interactive \
                 --yes >> "$LOG_FILE" 2>&1; then
                 install_failed=1
                 echo "FALLO: error instalando skills de $fuente para $agent"
