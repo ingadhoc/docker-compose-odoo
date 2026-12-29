@@ -829,7 +829,6 @@ else
             if ! CI=true npx --yes skills add "$fuente" \
                 "${SKILL_ARGS[@]}" \
                 --agent "$agent" \
-                --no-interactive \
                 --yes >> "$LOG_FILE" 2>&1; then
                 install_failed=1
                 echo "FALLO: error instalando skills de $fuente para $agent"
